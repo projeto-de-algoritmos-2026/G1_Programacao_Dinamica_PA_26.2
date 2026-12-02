@@ -72,7 +72,44 @@ O total é O(n log n), dominado pela ordenação. A versão recursiva tem o mesm
 
 ## Alinhamento
 
-_A cargo da Anaju (dia 2)._
+**Problema.** Um endereco digitado pode conter abreviacoes ou erros. O alinhamento
+mede o custo de transformar esse texto em cada endereco cadastrado, permitindo
+escolher o de menor custo.
+
+**Estrategia.** O algoritmo iterativo preenche uma tabela `M` de dimensoes
+`(m + 1) x (n + 1)`. Cada celula guarda o menor custo para alinhar os prefixos
+`x[0:i]` e `y[0:j]`. Depois, percorre a tabela do fim para o inicio para recuperar
+as duas sequencias alinhadas, usando `-` para representar gaps. Na correcao de
+enderecos, a comparacao ignora diferencas entre maiusculas e minusculas, mas o
+texto devolvido e exatamente o que esta no cadastro.
+
+**Recorrencia.** Com `delta = 1` para gap e `alpha = 1` para caracteres diferentes:
+
+```
+M(i, 0) = i * delta
+M(0, j) = j * delta
+M(i, j) = min(
+    M(i-1, j-1) + (0 se x[i] == y[j], senao alpha),
+    M(i-1, j) + delta,
+    M(i, j-1) + delta
+)
+```
+
+**Complexidade.** Para textos de tamanhos `m` e `n`, o preenchimento e a
+recuperacao usam tempo O(mn) e a tabela usa espaco O(mn). Para um cadastro com
+`k` enderecos de tamanho maximo `n`, a busca custa O(kmn).
+
+Exemplo:
+
+```python
+from alinhamento import corrigir_endereco
+
+endereco, custo = corrigir_endereco(
+    "Qd 5 Cj B",
+    ["Rua das Flores 25", "Quadra 5 Conjunto B"],
+)
+# endereco == "Quadra 5 Conjunto B"
+```
 
 ## Bellman-Ford
 
