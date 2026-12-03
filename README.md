@@ -25,7 +25,8 @@ Todas as funções ficam em `src/`. Pedidos são `Pedido(id, inicio, fim, valor)
 | `interval_scheduling.py` | `resolver_recursivo(pedidos)` | `(valor_total, [Pedido])` |
 | `alinhamento.py` | `alinhar(x, y)` | `(custo, alinhamento)` |
 | `alinhamento.py` | `corrigir_endereco(digitado, cadastro)` | `(endereco_do_cadastro, custo)` |
-| `bellman_ford.py` | `bellman_ford(nos, arestas, destino)` | `(dist, rota_por_no, ciclo_negativo)` |
+| `bellman_ford.py` | `bellman_ford(nos, arestas, destino)` | `(dist, sucessor, ciclo_negativo)` |
+| `bellman_ford.py` | `reconstruir_rota(sucessor, origem, destino)` | `[no, ...]` ou `None` |
 
 `dados.py` fornece `gerar_pedidos`, `gerar_cadastro`, `gerar_enderecos_digitados` e `gerar_grafo`, que devolve `(nos, arestas, destino)` com `arestas = [(u, v, custo)]`. A semente é fixa, então os resultados são reprodutíveis.
 
@@ -113,4 +114,42 @@ endereco, custo = corrigir_endereco(
 
 ## Bellman-Ford
 
-_A cargo da Maria (dia 3)._
+**Problema.** Cada trecho tem um custo. Um posto parceiro com cashback vira uma aresta de custo negativo, e aí o Dijkstra erra: ele fecha um nó cedo demais e nunca revê o custo quando aparece o desconto. O Bellman-Ford aceita arestas negativas e ainda detecta ciclo negativo, que seria um loop de cashback infinito e na prática indica dado inconsistente.
+
+**Exemplo em que o Dijkstra erra** (`grafo_exemplo_negativo`): `s→t` custa 1 e `s→a→b→t` custa 2 + (−4) + 2 = 0. O Dijkstra devolve 1, o Bellman-Ford devolve 0 (testado em `tests/test_bellman_ford.py`).
+
+**Estratégia.** Calcula o menor custo de cada nó até o destino `t`, como no slide.
+1. `M[t] = 0` e `M[v] = ∞` para os demais; `sucessor[v]` guarda o próximo nó da melhor rota.
+2. Em cada iteração, para cada aresta `(v, w)` com custo `c`, se `c + M[w] < M[v]`, atualiza `M[v]` e `sucessor[v] = w`.
+3. **Parada antecipada:** se uma iteração não muda nenhum `M[v]`, termina.
+4. **Ciclo negativo:** sem ciclo negativo, `n − 1` iterações bastam. Se a iteração `n` ainda altera algum `M[v]`, há ciclo negativo.
+5. A rota sai seguindo os sucessores de qualquer origem até `t` (`reconstruir_rota`).
+
+**Recorrência.**
+
+```
+OPT(0, t) = 0,   OPT(0, v) = ∞  (v ≠ t)
+OPT(i, v) = min( OPT(i-1, v),  min_{(v,w) ∈ E} { c_vw + OPT(i-1, w) } )
+```
+
+**Complexidade.**
+
+| | Tempo | Espaço |
+|---|---|---|
+| Bellman-Ford | O(m·n) | O(m + n) |
+
+Cada iteração percorre as `m` arestas, e há no máximo `n` iterações. O espaço é só o vetor `M` e `sucessor`, e não a tabela `n × n` da recorrência, porque cada iteração só precisa da anterior. Com a parada antecipada o pior caso continua O(m·n), mas na prática costuma terminar bem antes de `n − 1` (`bellman_ford_iteracoes` devolve a contagem, para o benchmark).
+
+**Limitação.** O ciclo negativo só é detectado se alcançar o destino, porque o algoritmo mede custos *até* `t`. Um ciclo negativo isolado não afeta nenhuma rota e é ignorado (há teste para isso). Quando `ciclo_negativo` é `True`, `dist` e `sucessor` não são confiáveis.
+
+**Exemplo.**
+
+```python
+from dados import grafo_exemplo_negativo
+from bellman_ford import bellman_ford, reconstruir_rota
+
+nos, arestas, t = grafo_exemplo_negativo()
+dist, sucessor, ciclo = bellman_ford(nos, arestas, t)
+# dist["s"] == 0, ciclo == False
+# reconstruir_rota(sucessor, "s", t) == ["s", "a", "b", "t"]
+```
