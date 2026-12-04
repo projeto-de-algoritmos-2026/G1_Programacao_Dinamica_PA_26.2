@@ -13,7 +13,13 @@ Sistema de apoio a um entregador autônomo, com 3 algoritmos de Programação Di
 ```bash
 pip install -r requirements.txt
 pytest
+python src/main.py
+python src/benchmark.py
 ```
+
+O `main.py` mostra no terminal os endereços corrigidos, os pedidos escolhidos e
+a rota de menor custo. O `benchmark.py` mede os tamanhos 10, 100, 1.000 e 10.000
+e grava os CSVs e gráficos em `data/`.
 
 ## Assinaturas combinadas
 
@@ -153,3 +159,23 @@ dist, sucessor, ciclo = bellman_ford(nos, arestas, t)
 # dist["s"] == 0, ciclo == False
 # reconstruir_rota(sucessor, "s", t) == ["s", "a", "b", "t"]
 ```
+
+## Integração e benchmark
+
+O fluxo em `src/main.py` usa diretamente as APIs dos três módulos: primeiro
+corrige os endereços digitados, depois seleciona o conjunto de pedidos de maior
+valor e por fim reconstrói a rota de menor custo até o destino.
+
+O `src/benchmark.py` gera estes artefatos:
+
+| Algoritmo | CSV | Gráfico log-log |
+|---|---|---|
+| Interval scheduling | `data/interval_scheduling.csv` | `data/interval_scheduling.png` |
+| Alinhamento | `data/alinhamento.csv` | `data/alinhamento.png` |
+| Bellman-Ford | `data/bellman_ford.csv` | `data/bellman_ford.png` |
+
+O CSV de interval scheduling compara tempo e memória das versões iterativa e
+recursiva, registra a profundidade máxima observada e marca `RecursionError`
+quando a pilha estoura. O alinhamento relaciona o tempo ao produto `m × n`. O
+Bellman-Ford registra o número de arestas e de iterações com e sem parada
+antecipada. Os gráficos incluem as curvas teóricas O(n log n), O(mn) e O(nm).
