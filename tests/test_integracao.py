@@ -20,8 +20,8 @@ def test_fluxo_completo(capsys):
 
 
 def test_benchmark_gera_csvs_e_graficos(tmp_path):
-    executar_benchmarks(tamanhos=(10,), diretorio=tmp_path)
+    executar_benchmarks(tamanhos=(10,), diretorio=tmp_path, tamanhos_sem_memo=(10,))
 
-    for nome in ("interval_scheduling", "alinhamento", "bellman_ford"):
+    for nome in ("interval_scheduling", "sem_memoizacao", "alinhamento", "bellman_ford"):
         assert (tmp_path / f"{nome}.csv").stat().st_size > 0
         assert (tmp_path / f"{nome}.png").stat().st_size > 0

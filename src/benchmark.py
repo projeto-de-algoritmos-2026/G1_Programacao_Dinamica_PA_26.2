@@ -15,10 +15,15 @@ import matplotlib.pyplot as plt
 from alinhamento import alinhar
 from bellman_ford import bellman_ford_iteracoes
 from dados import Pedido
-from interval_scheduling import resolver_iterativo, resolver_recursivo
+from interval_scheduling import (
+    resolver_iterativo,
+    resolver_recursivo,
+    resolver_recursivo_sem_memo,
+)
 
 
 TAMANHOS = (10, 100, 1_000, 10_000)
+TAMANHOS_SEM_MEMO = (10, 15, 20, 25, 30)
 DIRETORIO_DADOS = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -203,10 +208,47 @@ def benchmark_bellman_ford(tamanhos, diretorio):
     grafico_bellman_ford(linhas, diretorio / "bellman_ford.png")
 
 
-def executar_benchmarks(tamanhos=TAMANHOS, diretorio=DIRETORIO_DADOS):
+def grafico_sem_memo(linhas, caminho):
+    plt.figure(figsize=(7, 5))
+    for versao in ("sem_memoizacao", "iterativo"):
+        pontos = [x for x in linhas if x["versao"] == versao]
+        plt.semilogy(
+            [x["n"] for x in pontos], [x["tempo_s"] for x in pontos], "o-", label=versao
+        )
+    sem_memo = [x for x in linhas if x["versao"] == "sem_memoizacao"]
+    base = sem_memo[0]
+    fi = (1 + math.sqrt(5)) / 2
+    plt.semilogy(
+        [x["n"] for x in sem_memo],
+        [base["tempo_s"] * fi ** (x["n"] - base["n"]) for x in sem_memo],
+        "--",
+        label="referencia fibonacci (1,618^n)",
+    )
+    finalizar_grafico("Interval scheduling: com e sem memoizacao", "n", caminho)
+
+
+def benchmark_sem_memoizacao(tamanhos, diretorio):
+    """Recursao pura exige p(j) = j-2 para ser exponencial (T(j) = T(j-1) + T(j-2))."""
+    linhas = []
+    for n in tamanhos:
+        pedidos = [Pedido(f"P{i}", i, i + 2, 1) for i in range(n)]
+        for versao, funcao in (
+            ("sem_memoizacao", resolver_recursivo_sem_memo),
+            ("iterativo", resolver_iterativo),
+        ):
+            _, tempo, _, _, status = medir(funcao, pedidos)
+            linhas.append({"n": n, "versao": versao, "tempo_s": tempo, "status": status})
+    salvar_csv(diretorio / "sem_memoizacao.csv", linhas)
+    grafico_sem_memo(linhas, diretorio / "sem_memoizacao.png")
+
+
+def executar_benchmarks(
+    tamanhos=TAMANHOS, diretorio=DIRETORIO_DADOS, tamanhos_sem_memo=TAMANHOS_SEM_MEMO
+):
     diretorio = Path(diretorio)
     diretorio.mkdir(parents=True, exist_ok=True)
     benchmark_intervalos(tamanhos, diretorio)
+    benchmark_sem_memoizacao(tamanhos_sem_memo, diretorio)
     benchmark_alinhamento(tamanhos, diretorio)
     benchmark_bellman_ford(tamanhos, diretorio)
     print(f"Resultados salvos em: {diretorio}")

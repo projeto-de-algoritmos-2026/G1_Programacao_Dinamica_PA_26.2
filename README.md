@@ -8,18 +8,40 @@ Sistema de apoio a um entregador autônomo, com 3 algoritmos de Programação Di
 
 **Equipe:** Maria e Anaju
 
+**Vídeo de apresentação:** _[colar o link aqui depois de subir]_
+
+## Problema, entrada e saída
+
+Um entregador recebe pedidos com endereço digitado à mão, janela de horário e valor de frete. O sistema responde a três perguntas, uma por algoritmo, e o `main.py` encadeia as três.
+
+| Algoritmo | Problema real | Entrada | Saída |
+|---|---|---|---|
+| Alinhamento | Qual endereço do cadastro o texto digitado representa | Endereço digitado e cadastro | Endereço mais próximo e custo de edição |
+| Interval scheduling com peso | Quais pedidos aceitar, se vários se sobrepõem | Pedidos (início, fim, valor) | Subconjunto compatível de maior valor |
+| Bellman-Ford | Qual a rota mais barata, com cashback como custo negativo | Grafo com pesos negativos e destino | Menor custo, rota e aviso de ciclo negativo |
+
+Fluxo: **endereços corrigidos → pedidos escolhidos → rota de menor custo.**
+
+## Estrutura
+
+```
+src/dados.py                 gerador de pedidos, endereços e grafos (semente fixa)
+src/interval_scheduling.py   iterativo + recursivo (memoizado)
+src/alinhamento.py           iterativo
+src/bellman_ford.py          iterativo
+src/main.py                  fluxo completo
+src/benchmark.py             CSVs e gráficos em data/
+tests/                       pytest
+```
+
 ## Como rodar
 
 ```bash
 pip install -r requirements.txt
 pytest
-python src/main.py
-python src/benchmark.py
+cd src && python main.py        # fluxo completo
+cd src && python benchmark.py   # gera CSVs e gráficos em data/ (leva cerca de 15 s)
 ```
-
-O `main.py` mostra no terminal os endereços corrigidos, os pedidos escolhidos e
-a rota de menor custo. O `benchmark.py` mede os tamanhos 10, 100, 1.000 e 10.000
-e grava os CSVs e gráficos em `data/`.
 
 ## Assinaturas combinadas
 
@@ -162,20 +184,111 @@ dist, sucessor, ciclo = bellman_ford(nos, arestas, t)
 
 ## Integração e benchmark
 
-O fluxo em `src/main.py` usa diretamente as APIs dos três módulos: primeiro
-corrige os endereços digitados, depois seleciona o conjunto de pedidos de maior
-valor e por fim reconstrói a rota de menor custo até o destino.
+`src/main.py` corrige os endereços digitados, escolhe os pedidos de maior valor e reconstrói a rota de menor custo. `src/benchmark.py` mede os três algoritmos com n = 10, 100, 1.000 e 10.000 e grava CSV e gráfico log-log (com a curva teórica de referência) em `data/`.
 
-O `src/benchmark.py` gera estes artefatos:
+## Comparação: interval scheduling iterativo × recursivo
 
-| Algoritmo | CSV | Gráfico log-log |
+As duas versões têm a mesma recorrência e o mesmo custo, O(n) depois de ordenar, e devolvem o mesmo valor e os mesmos pedidos (testado em 30 entradas aleatórias). A diferença está na pilha:
+
+- **Recursiva:** `M-Compute-Opt` chama `j-1` e `p(j)`, então a profundidade chega a n. O Python limita a recursão a cerca de 1.000 chamadas e levanta `RecursionError`. O código não aumenta esse limite de propósito.
+- **Iterativa:** um laço de 1 a n, sem pilha e sem limite de n. Foi mais rápida em todos os tamanhos medidos.
+- **Sem memoização:** a recursão pura é exponencial, como no slide (`resolver_recursivo_sem_memo`, medida logo abaixo).
+
+Medido no pior caso para a pilha (todos os pedidos se sobrepõem, então `p(j) = 0`):
+
+| n | Iterativo (s) | Recursivo (s) | Profundidade | Pico de memória, it. / rec. (KiB) | Status da recursiva |
+|---|---|---|---|---|---|
+| 10 | 0,00008 | 0,00024 | 11 | 0,9 / 4,5 | ok |
+| 100 | 0,00035 | 0,0010 | 101 | 8,2 / 26,1 | ok |
+| 1.000 | 0,0038 | 0,050 | 994 | 80,6 / 327,7 | **RecursionError** |
+| 10.000 | 0,056 | 0,098 | 994 | 719,0 / 657,6 | **RecursionError** |
+
+Onde a recursiva falha, o tempo e a memória são os de uma execução interrompida, então não comparam com o iterativo. O que vale é o ponto de falha: entre n = 100 e n = 1.000. No gráfico, a curva laranja termina em n = 100.
+
+![Interval scheduling](data/interval_scheduling.png)
+
+**Por que a memoização importa.** A recursão pura chama `OPT(j-1)` e `OPT(p(j))` sem guardar resultados. Quando `p(j) = j-2`, o número de chamadas segue Fibonacci, crescendo cerca de 1,618 vezes a cada pedido a mais. Instância usada: pedidos `[i, i+2)`, com `p(j) = j-2`.
+
+| n | Sem memoização (s) | Iterativo (s) |
 |---|---|---|
-| Interval scheduling | `data/interval_scheduling.csv` | `data/interval_scheduling.png` |
-| Alinhamento | `data/alinhamento.csv` | `data/alinhamento.png` |
-| Bellman-Ford | `data/bellman_ford.csv` | `data/bellman_ford.png` |
+| 10 | 0,0001 | 0,00002 |
+| 15 | 0,0009 | 0,00003 |
+| 20 | 0,0086 | 0,00004 |
+| 25 | 0,072 | 0,00003 |
+| 30 | 0,69 | 0,00004 |
 
-O CSV de interval scheduling compara tempo e memória das versões iterativa e
-recursiva, registra a profundidade máxima observada e marca `RecursionError`
-quando a pilha estoura. O alinhamento relaciona o tempo ao produto `m × n`. O
-Bellman-Ford registra o número de arestas e de iterações com e sem parada
-antecipada. Os gráficos incluem as curvas teóricas O(n log n), O(mn) e O(nm).
+A cada 5 pedidos a mais o tempo sem memoização sobe cerca de 10 vezes (1,618⁵ ≈ 11), enquanto o iterativo continua em O(n). Dados em `data/sem_memoizacao.csv`.
+
+![Sem memoização](data/sem_memoizacao.png)
+
+## Resultados experimentais
+
+Valores de uma execução (Python 3.12, `python benchmark.py`). Os tempos variam de máquina para máquina, mas o formato das curvas não.
+
+**Alinhamento** (m limitado a 100; o tempo acompanha m·n):
+
+| m | n | m·n | Tempo (s) |
+|---|---|---|---|
+| 10 | 10 | 100 | 0,00007 |
+| 100 | 100 | 10.000 | 0,0038 |
+| 100 | 1.000 | 100.000 | 0,044 |
+| 100 | 10.000 | 1.000.000 | 0,62 |
+
+Multiplicar m·n por 10 multiplica o tempo por cerca de 10, como em O(mn). O espaço também cresce com m·n, porque a tabela inteira é guardada (o algoritmo de Hirschberg reduz isso a O(m + n), mas não foi implementado).
+
+![Alinhamento](data/alinhamento.png)
+
+**Bellman-Ford** (grafo em cadeia, com `m = n − 1`):
+
+| n | m | Iterações com parada antecipada | Iterações sem parada | Tempo com parada (s) | Tempo sem parada (s) |
+|---|---|---|---|---|---|
+| 10 | 9 | 2 | 10 | 0,00001 | 0,00003 |
+| 100 | 99 | 2 | 100 | 0,00006 | 0,0010 |
+| 1.000 | 999 | 2 | 1.000 | 0,0006 | 0,14 |
+| 10.000 | 9.999 | 2 | 10.000 | 0,011 | 13,5 |
+
+Sem a parada antecipada o tempo cresce como n·m (quadrático neste grafo). Com ela, neste grafo, bastam 2 iterações. **Isso é o melhor caso:** as arestas estão listadas do destino para a origem, então a informação se propaga em uma única passagem. Em um grafo com arestas em ordem ruim, a economia seria menor, e o pior caso continua O(mn).
+
+![Bellman-Ford](data/bellman_ford.png)
+
+## Experimentos discutidos
+
+1. **Iterativo × recursivo e memoização:** a seção de comparação acima, incluindo o crescimento exponencial sem memoização.
+2. **Guloso falha com pesos:** no exemplo A/B/C/D o guloso dá 70 e a PD dá 75. Também há o caso peso 999 × 1 em `tests/test_interval_scheduling.py`.
+3. **Bellman-Ford × Dijkstra:** em `grafo_exemplo_negativo` o Dijkstra devolve 1 e o Bellman-Ford devolve 0 (`tests/test_bellman_ford.py`).
+4. **Ciclo negativo:** `grafo_com_ciclo_negativo` é detectado e `main.py` avisa em vez de imprimir uma rota.
+5. **Parada antecipada:** tabela do Bellman-Ford acima.
+
+## Exemplo de execução
+
+```
+$ cd src && python main.py
+=== Enderecos corrigidos ===
+'Qd 5 Cj B' -> 'Quadra 5 Conjunto B' (custo 10)
+'quadra 7 conj a' -> 'Quadra 7 Conjunto A' (custo 4)
+'Qd 12 Cj C' -> 'Quadra 12 Conjunto C' (custo 10)
+'Av das Palmeiras 100' -> 'Avenida das Palmeiras 100' (custo 5)
+'Av. Palmeiras 100' -> 'Avenida das Palmeiras 100' (custo 9)
+'R das Flores 25' -> 'Rua das Flores 25' (custo 2)
+'Rua do Comercio 301' -> 'Rua do Comercio 310' (custo 2)
+'Al dos Ipes 48' -> 'Alameda dos Ipes 48' (custo 5)
+'Trav da Paz 9' -> 'Travessa da Paz 9' (custo 4)
+
+=== Pedidos escolhidos ===
+B: 10:00 - 12:00, valor R$ 50
+D: 12:00 - 14:00, valor R$ 25
+Valor total: R$ 75
+
+=== Rota de menor custo ===
+N0 -> N1 -> t
+Custo total: 0
+```
+
+Os custos de alinhamento são altos para abreviações (`Qd`, `Cj`), mas o que decide é o custo relativo entre os candidatos do cadastro, e os 9 endereços de exemplo foram corrigidos para o endereço certo.
+
+## Conclusão
+
+- A PD resolve os três problemas onde a abordagem ingênua falha: o guloso perde para o interval scheduling com peso, o Dijkstra erra com cashback e o custo de comparar endereços exige a tabela de alinhamento.
+- Iterativo e recursivo têm o mesmo O(n) depois de ordenar, mas só o iterativo escala. O limite de recursão do Python derruba a versão recursiva já em n = 1.000.
+- Bellman-Ford é O(mn) e mais lento que o Dijkstra, mas é o que aceita arestas negativas e detecta ciclo negativo. A parada antecipada ajuda muito na prática.
+- Limitações: o alinhamento guarda a tabela inteira (O(mn) de espaço) e o ciclo negativo só é detectado quando alcança o destino.
