@@ -292,3 +292,7 @@ Os custos de alinhamento são altos para abreviações (`Qd`, `Cj`), mas o que d
 - Iterativo e recursivo têm o mesmo O(n) depois de ordenar, mas só o iterativo escala. O limite de recursão do Python derruba a versão recursiva já em n = 1.000.
 - Bellman-Ford é O(mn) e mais lento que o Dijkstra, mas é o que aceita arestas negativas e detecta ciclo negativo. A parada antecipada ajuda muito na prática.
 - Limitações: o alinhamento guarda a tabela inteira (O(mn) de espaço) e o ciclo negativo só é detectado quando alcança o destino.
+
+## Vídeo
+
+[Assista à apresentação do projeto](https://youtu.be/fcRffY5gBKk)
